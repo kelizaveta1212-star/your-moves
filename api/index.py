@@ -20,7 +20,24 @@ from server.core import (FRAGMENTS, chunk_text, csv_bytes, db, docx_bytes, new_i
 LIMIT = int(os.getenv("LLM_DAILY_LIMIT", "30"))
 app = FastAPI(title="Твой ход API", version="1.0", docs_url="/api/docs", openapi_url="/api/openapi.json",
               description="ИИ-наставник для ученика, родителя и учителя. Все данные изолированы по session ID.")
+class _RestorePath:
+    """На Vercel функция может увидеть путь /api/index. Настоящий путь приходит в параметре __p."""
 
+    def __init__(self, inner):
+        self.inner = inner
+
+    async def __call__(self, scope, receive, send):
+        if scope["type"] == "http" and scope.get("path") in ("/api/index", "/api/index/"):
+            from urllib.parse import parse_qsl, urlencode
+            qs = parse_qsl(scope.get("query_string", b"").decode(), keep_blank_values=True)
+            real = next((v for k, v in qs if k == "__p"), None)
+            if real is not None:
+                rest = [(k, v) for k, v in qs if k != "__p"]
+                path = "/api/" + real.lstrip("/")
+                scope = dict(scope, path=path, raw_path=path.encode(), query_string=urlencode(rest).encode())
+        await self.inner(scope, receive, send)
+
+app.add_middleware(_RestorePath)
 
 # ---------------- модели запросов ----------------
 class SessionIn(BaseModel):
