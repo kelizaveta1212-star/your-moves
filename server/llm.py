@@ -134,7 +134,10 @@ def mentor_reply(message: str, grade: int, powers: list, profession: dict, frag:
         text, model = complete("hint", [{"role": "system", "content": system}, {"role": "user", "content": message}])
         if text:
             return {"text": text, "model": model, "mode": "gigachat"}
-    # Запасной режим: собираем ответ по шаблону из фрагмента
+    # Запасной режим: сначала понимаем простые намерения, потом собираем ответ из фрагмента
+    intent = _demo_intent(message, profession)
+    if intent:
+        return {"text": intent, "model": "demo", "mode": "demo"}
     if not frag:
         text = ("Пока не нашёл эту тему в учебниках. Переформулируй: какой предмет и что именно непонятно? "
                 "Например: «объясни проценты на примере скидок».")
@@ -147,6 +150,28 @@ def mentor_reply(message: str, grade: int, powers: list, profession: dict, frag:
     text = (f"{random.choice(OPENERS)} {hint} {link} Частая ошибка: {err}. "
             f"Попробуй сам: {q} Напиши свой вариант, я проверю.")
     return {"text": text, "model": "demo", "mode": "demo"}
+
+
+def _demo_intent(message: str, profession: dict):
+    """Демо-режим без ключа: на общие вопросы кот отвечает по смыслу, а не цитатой из учебника."""
+    from .content import PROFESSIONS
+    m = (message or "").lower().replace("ё", "е")
+    if re.search(r"професси|кем (стать|быть|работать)|кем мне|чем заним|работа|карьер", m):
+        names = [p["title"] for p in PROFESSIONS]
+        pool = random.sample(names, min(4, len(names)))
+        return (f"Профессий много, вот несколько на пробу: {', '.join(pool)}. "
+                f"Тебе по твоим суперсилам сейчас ближе всего «{profession['title']}»: "
+                f"{profession['day'][0]}. Загляни на вкладку «Профессии»: там есть План А и План Б. "
+                "А что из этого звучит интереснее всего?")
+    if re.search(r"^(привет|здравствуй|хай|добрый)|как дела|ты кто|кто ты", m):
+        return ("Мур! Я кот Ход, твой наставник. Не решаю за тебя, а подсказываю, с чего начать. "
+                "Напиши тему из школы, которая сейчас непонятна, например: «как считать проценты».")
+    if re.search(r"^(хз|не знаю|не понимаю|не знаю что)|что спросить|о чем спросить|что делать", m) and len(m) < 40:
+        return ("Бывает, это нормально. Давай так: вспомни, какой предмет сегодня был самым скучным или самым "
+                "непонятным, и напиши его название. Или нажми одну из подсказок под чатом.")
+    if re.search(r"спасибо|благодар|круто|супер", m) and len(m) < 40:
+        return "Мур, рад помочь! Хочешь закрепить тему? Открой карточки по ней и проверь себя."
+    return None
 
 
 def make_cards(topic: str, grade: int, frags: list):
