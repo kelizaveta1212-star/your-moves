@@ -92,7 +92,7 @@ MENTOR_SYSTEM = """Ты — кот Ход, ИИ-наставник школьн�
 Правила:
 1. Не давай готовых ответов на домашние задания. Дай короткую подсказку и задай ОДИН наводящий вопрос.
 2. Опирайся только на фрагмент учебника ниже и в конце укажи источник в формате «Источник: …».
-3. Свяжи тему с интересами ученика ({powers}) и одной профессией: {profession}.
+3. Свяжи тему с интересами ученика ({powers}) и одной сферой, где это пригодится: {profession}. Не говори, какая профессия ему подходит: называй только сферы, где можно развиваться.
 4. Учитывай типичные ошибки по теме и мягко предупреди об одной: {errors}.
 5. Уровень объяснения: {level}. Пиши живо, короткими фразами, можно лёгкий молодёжный сленг, без грубости и без смайликов.
 6. Не спрашивай и не повторяй личные данные: имя, школу, адрес.
@@ -121,6 +121,18 @@ LESSON_PROMPT = """Ты методист. Составь урок для {grade}
 
 
 # ---------------- Ответ наставника ----------------
+SPHERES = {
+    "ml": "IT и искусственный интеллект", "analyst": "данные и аналитика", "gamedev": "игры и цифровые продукты",
+    "vet": "биология и забота о животных", "biotech": "биология и медицина", "robot": "инженерия и робототехника",
+    "ux": "дизайн и цифровые сервисы", "eco": "экология и наука о природе", "media": "медиа и коммуникации",
+    "mentor": "образование и работа с людьми",
+}
+
+
+def sphere(profession: dict) -> str:
+    return SPHERES.get(profession.get("id"), profession.get("title", ""))
+
+
 OPENERS = ["Норм вопрос!", "О, хороший заход.", "Смотри, тут есть фишка.", "Давай разберёмся вместе."]
 
 
@@ -128,7 +140,7 @@ def mentor_reply(message: str, grade: int, powers: list, profession: dict, frag:
     lvl = band(grade)
     if frag:
         system = MENTOR_SYSTEM.format(
-            grade=grade, powers=", ".join(powers) or "пока неизвестны", profession=profession["title"],
+            grade=grade, powers=", ".join(powers) or "пока неизвестны", profession=sphere(profession),
             errors="; ".join(frag["errors"]), level=LEVELS[lvl], source=frag["source"], fragment=frag["text"],
             material=("Материал учителя: " + material["text"][:700]) if material else "")
         text, model = complete("hint", [{"role": "system", "content": system}, {"role": "user", "content": message}])
@@ -146,7 +158,7 @@ def mentor_reply(message: str, grade: int, powers: list, profession: dict, frag:
     hint = first[0] if first else frag["text"][:160]
     q = frag["qa"][0][0]
     err = frag["errors"][0]
-    link = f"Кстати, это прямо про профессию «{profession['title']}»: {profession['day'][0]}."
+    link = f"Кстати, это пригодится в сфере «{sphere(profession)}»."
     text = (f"{random.choice(OPENERS)} {hint} {link} Частая ошибка: {err}. "
             f"Попробуй сам: {q} Напиши свой вариант, я проверю.")
     return {"text": text, "model": "demo", "mode": "demo"}
@@ -157,12 +169,11 @@ def _demo_intent(message: str, profession: dict):
     from .content import PROFESSIONS
     m = (message or "").lower().replace("ё", "е")
     if re.search(r"професси|кем (стать|быть|работать)|кем мне|чем заним|работа|карьер", m):
-        names = [p["title"] for p in PROFESSIONS]
+        names = list(dict.fromkeys(SPHERES.get(p["id"], p["title"]) for p in PROFESSIONS))
         pool = random.sample(names, min(4, len(names)))
-        return (f"Профессий много, вот несколько на пробу: {', '.join(pool)}. "
-                f"Тебе по твоим суперсилам сейчас ближе всего «{profession['title']}»: "
-                f"{profession['day'][0]}. Загляни на вкладку «Профессии»: там есть План А и План Б. "
-                "А что из этого звучит интереснее всего?")
+        return (f"Я не выбираю за тебя, кем быть. Покажу сферы, где можно развиваться: {'; '.join(pool)}. "
+                f"По твоим ответам сейчас заметно тянет к сфере «{sphere(profession)}», но это только подсказка. "
+                "Загляни на вкладку «Профессии» и посмотри, что звучит интересно. А какая сфера тебе любопытнее?")
     if re.search(r"^(привет|здравствуй|хай|добрый)|как дела|ты кто|кто ты", m):
         return ("Мур! Я кот Ход, твой наставник. Не решаю за тебя, а подсказываю, с чего начать. "
                 "Напиши тему из школы, которая сейчас непонятна, например: «как считать проценты».")
